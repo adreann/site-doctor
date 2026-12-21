@@ -1,73 +1,128 @@
 # Site Doctor
 
-A free website check-up by ADIM Studio. A business owner pastes their website address and gets:
+**A free website check-up for Malaysian small businesses.** Paste a website address and in about 10 seconds you get a health score, five vital signs and a plain-English to-do list, rewritten by AI for that business.
 
-- a health score out of 100 on a red / yellow / green warning sign
-- five vital signs (Speed, Phones, Google, Contact, Safety)
-- a plain-English to-do list with effort tags, optionally rewritten by Google Gemini
-- Save as PDF, an optional emailed copy, and an opt-in "Ask for help" WhatsApp request to ADIM Studio
-- a private `/stats` page for the owner: people on the site right now, plus visitors, page views, scans, help requests and emails for today, the last 7 days, all time and each of the last 14 days
+**Live:** https://site-doctor-aouh.onrender.com
+<sub>Runs on Render's free plan: after a quiet spell, the first check can take up to a minute while the server wakes up.</sub>
 
-Python standard library only: no packages to install.
+![Site Doctor report: a green 82/100 score sign, five vital signs and an AI-written to-do list](docs/screenshots/report-desktop.png)
+
+Built by Adrian for [ADIM Studio](https://adreann.github.io/adim-studio-website/), my freelance web studio. Site Doctor doubles as a lead magnet: owners who'd rather not fix things themselves can ask the studio for help in one tap.
+
+## What it does
+
+- **Score out of 100 on a warning sign.** Red under 50, yellow 50–79, green 80+, with a traffic light and a one-line verdict ("Not bad, but 3 things are costing you visitors").
+- **Five vital signs:** Speed, Phones, Google, Contact and Safety, each marked Good, Check or Fix.
+- **17 homepage checks:** HTTPS, mobile viewport, load time, page weight, scripts, title, description, main heading, structured data, canonical URL, sitemap, share preview, WhatsApp link, tap-to-call, contact options, page language and image descriptions.
+- **AI to-do list.** Google Gemini rewrites each fix in warm, plain English for the visitor's kind of business. It only sees what was measured, and every rewrite is checked before it's shown.
+- **Effort tags** on every fix ("10 min · DIY", "1 hr · we can help").
+- **Save as PDF** with a print-ready layout, plus optional email.
+- **"Ask for help"** sends the visitor's WhatsApp number, with consent, to a Google Sheet.
+- **Private `/stats` page** for the owner: people on the site right now, plus visitors, page views, scans and help requests over time.
+
+## Screenshots
+
+| Home | On a phone |
+|---|---|
+| ![Home page with the website address box](docs/screenshots/home-desktop.png) | <img src="docs/screenshots/report-mobile.png" alt="Score sign and vital signs on a phone" width="300"> |
+
+| Owner stats | Save as PDF |
+|---|---|
+| ![Private stats page with the live visitor count and totals](docs/screenshots/stats.png) | ![Print layout of a report](docs/screenshots/report-print.png) |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Visitor's browser] -- website address --> B[Python server on Render]
+    B -- fetches 1 page, obeys robots.txt --> C[The business website]
+    B --> D[17 checks + score]
+    D --> E[Plain-English fixes]
+    E -- optional --> F[Google Gemini rewrite]
+    F --> G[Report: score, vital signs, to-do list]
+    G --> A
+    A -- Ask for help, with consent --> H[Google Sheet via Apps Script]
+    B -- daily usage totals --> H
+```
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Server | Python standard library only (`http.server`, `urllib`, `html.parser`): no packages to install |
+| Page | Hand-written HTML, CSS and JavaScript, no framework |
+| AI | Google Gemini API (free tier), with automatic model selection and a fallback |
+| Leads and stats storage | Google Sheets through a Google Apps Script web app |
+| Email (optional) | Brevo transactional email API |
+| Hosting | Render (free web service), deployed from this repository |
+
+## Security and privacy
+
+- **No fetching of private addresses.** Every address and redirect is resolved and refused if it isn't a public internet address (SSRF protection).
+- **Per-visitor rate limits.** 4 checks a minute and 30 a day, keyed on Cloudflare's `True-Client-IP`, which visitors can't fake.
+- **Locked-down page.** A strict Content Security Policy, a same-origin check and size limits on every request, and all text inserted with `textContent` (no `innerHTML`).
+- **AI guardrails.** A rewrite is rejected if it drops a number, repeats a word or isn't a real finding, and the built-in text is used instead.
+- **Anonymous stats.** Visits are counted with a daily-salted hash: no cookies and no stored IP addresses. The stats page is password-protected, with a login lockout.
+- **Consent first.** A WhatsApp number is only sent when the visitor ticks the consent box (PDPA), and Sheet cells are protected against formula injection.
 
 ## Run it locally
 
 ```powershell
-cd D:\Internship\FreeTime\website-audit-tool
 py -3 server.py
 ```
 
-Open http://127.0.0.1:8080. Copy `.env.example` to `.env` to turn on AI text, email or the leads sheet.
+Open http://127.0.0.1:8080. Copy `.env.example` to `.env` to turn on AI text, email, the leads sheet or the stats page.
 
-## Tests
+### Tests
 
 ```powershell
 py -3 -m unittest discover -s tests
 ```
 
-Covers the URL safety guard (private addresses, redirects), the checks against local test pages, scoring, advice, the AI fallback, input cleaning and every API endpoint (rate limits, origin check, size limits, static file paths).
+27 tests cover the private-address guard, the checks against local test pages, scoring and advice, the AI rewrite rules and fallbacks, usage stats, login, and every API endpoint (rate limits, origin check, size limits, static file paths).
 
-## How it works
+## Project structure
 
 | Part | File |
 |---|---|
-| Web server, rate limits, security headers | `server.py` |
-| 17 homepage checks + private-address guard | `sitedoctor/checks.py` (ported from `D:\WebDevBusiness\mkt\audit.py`) |
+| Web server, routes, rate limits, security headers | `server.py` |
+| 17 homepage checks + private-address guard | `sitedoctor/checks.py` |
 | Vital signs, verdict, to-do text, Gemini rewrite | `sitedoctor/advice.py` |
-| Email (Brevo) and leads (Google Sheet) | `sitedoctor/notify.py`, `apps-script/site-doctor-leads.gs` |
-| Anonymous usage counts and the `/stats` page | `sitedoctor/stats.py`, `static/stats.html`, `static/stats.js`, `static/stats.css` |
-| Page | `static/index.html`, `static/app.css`, `static/app.js` |
-| Plan diagram and screenshots | `docs/` |
+| Email (Brevo) and leads | `sitedoctor/notify.py` |
+| Anonymous usage counts | `sitedoctor/stats.py` |
+| Public page | `static/index.html`, `static/app.css`, `static/app.js` |
+| Owner stats page | `static/stats.html`, `static/stats.css`, `static/stats.js` |
+| Google Sheet web app (leads + stats tables) | `apps-script/site-doctor-leads.gs` |
+| Render setup | `render.yaml` |
+| Original plan diagram and screenshots | `docs/` |
 
-Score: start at 100 and subtract per problem (big problems 8–15 points, small ones 2–5). 80+ is green, 50–79 yellow, under 50 red.
+The score starts at 100 and loses points per problem: 8–15 for big problems and 2–5 for small ones.
 
-## Deploy to Render (free)
+## Deploy your own (Render, free)
 
-1. Push this folder to a GitHub repository (`.env` and `data/` are git-ignored).
-2. On render.com: New > Blueprint > pick the repo. `render.yaml` sets everything up.
-3. In the service's Environment tab, fill in the keys you want:
-   - `GEMINI_API_KEY`: free key from https://aistudio.google.com/apikey
-   - `BREVO_API_KEY` and `MAIL_FROM`: free Brevo account with a verified sender address
-   - `LEADS_WEBHOOK_URL` and `LEADS_TOKEN`: follow the steps at the top of `apps-script/site-doctor-leads.gs` (the same web app also stores the daily usage totals)
+1. Fork this repository.
+2. On render.com: **New → Blueprint**, then pick your fork. `render.yaml` sets everything up.
+3. In the service's **Environment** tab, fill in what you want to use:
+   - `GEMINI_API_KEY`: a free key from https://aistudio.google.com/apikey. `GEMINI_MODEL` picks the model, and `gemini-3.5-flash-lite` works well on the free tier.
+   - `LEADS_WEBHOOK_URL` and `LEADS_TOKEN`: follow the steps at the top of `apps-script/site-doctor-leads.gs`. The same web app stores the daily usage totals and formats both tabs as tables.
    - `STATS_PASSWORD`: a long password of your own for `/stats`. Leave it empty to switch the stats page off.
-4. Open the `.onrender.com` address and run a check.
+   - `BREVO_API_KEY` and `MAIL_FROM` (optional): a free Brevo account with a verified sender address.
+4. Open your `.onrender.com` address and run a check.
 
-Anything left empty switches off cleanly: no AI key means template text, no email key hides the email box, and no leads webhook means leads are written to `data/leads.jsonl`. Render's free disk is wiped on every restart, so set the webhook before going live.
+Anything left empty switches off cleanly: no AI key means built-in text, no email key hides the email box, and without the leads webhook, leads and stats go to `data/`. Render's free disk is wiped on restart, so set the webhook before you share the link.
 
 ## Usage stats
 
-Open `/stats` and log in with `STATS_PASSWORD`. The page refreshes every 10 seconds.
+Open `/stats` and log in with `STATS_PASSWORD`. The page refreshes every 5 seconds.
 
 - **On the site right now:** open Site Doctor tabs that pinged in the last 75 seconds. A tab pings when it opens and every 30 seconds while it's visible.
-- **Visitors:** counted once per person per day, using a hash of IP address + browser + a random salt that changes daily and is never saved. No cookies, and no IP addresses are stored. A server restart picks a new salt, so someone who visits before and after a restart on the same day counts twice.
-- **Saving:** totals are saved every 2 minutes and when Render stops the server, to the "Site Doctor stats" tab of the Google Sheet, or to `data/stats.json` when no webhook is set. Without the Sheet, Render's free disk loses them on restart.
-- Login sessions live in memory, so you log in again after the server restarts.
+- **Visitors:** counted once per person per day. A server restart picks a new salt, so someone who visits before and after a restart on the same day counts twice.
+- **Saving:** totals are saved every 2 minutes and when Render stops the server.
 
 ## Known limits
 
-- **Sleeping server:** the free Render plan sleeps after about 15 idle minutes, so the next check takes up to a minute. The page tells the visitor while it waits.
-- **JavaScript-built sites** (React and similar) are checked from their raw HTML. Headings and contact links built in the browser can look missing. The report says so when it spots such a page.
-- **Rate limits** live in memory: 4 checks a minute and 30 a day per visitor. A restart resets them. On Render the visitor's IP comes from Cloudflare's `True-Client-IP` header (`CLIENT_IP_HEADER` in `render.yaml`), because Render adds its own proxy address to the end of `X-Forwarded-For`. `/api/whoami` shows a visitor the address the server sees for them.
-- **Private-address guard:** it checks every address and redirect before fetching. A DNS answer that changes between that check and the connection (DNS rebinding) isn't caught. This is acceptable on Render, where nothing private sits next to the app.
-- **Save as PDF** uses the browser's print dialog ("Save as PDF" as the printer). There's no server-side PDF.
-- **Gemini model name:** `GEMINI_MODEL` (default `gemini-flash-latest`). If Google answers "not found" because a model was retired or renamed, Site Doctor asks Google which models the key can use, switches to the newest Flash model, and logs `AI model ... switched to ...`.
+- **JavaScript-built sites** (React and similar) are checked from their raw HTML, so headings and links built in the browser can look missing. The report warns the visitor when it spots one.
+- **Homepage only.** Site Doctor checks one page and doesn't run a real browser, so visual design and real phone rendering aren't judged.
+- **Rate limits and stats logins live in memory**, so a restart resets them. Usage totals are safe in the Sheet.
+- **DNS rebinding:** a DNS answer that changes between the safety check and the connection isn't caught. This is acceptable on Render, where nothing private sits next to the app.
+- **Save as PDF** uses the browser's print dialog. There's no server-side PDF.
