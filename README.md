@@ -59,9 +59,11 @@ flowchart LR
 ## Security and privacy
 
 - **No fetching of private addresses.** Every address and redirect is resolved and refused if it isn't a public internet address (SSRF protection).
-- **Per-visitor rate limits.** 4 checks a minute and 30 a day, keyed on Cloudflare's `True-Client-IP`, which visitors can't fake.
+- **Per-visitor rate limits.** 4 checks a minute, 30 a day and one at a time, keyed on Cloudflare's `True-Client-IP`, which visitors can't fake.
+- **Slow-site protection.** Each page download has a 15-second overall deadline and a 1 MB limit, each check a 30-second cap, and stalled incoming connections are dropped after 20 seconds, so a deliberately slow website can't tie up the tool.
 - **Locked-down page.** A strict Content Security Policy, a same-origin check and size limits on every request, and all text inserted with `textContent` (no `innerHTML`).
-- **AI guardrails.** A rewrite is rejected if it drops a number, repeats a word or isn't a real finding, and the built-in text is used instead.
+- **AI guardrails.** The checked site's title is treated as untrusted. A rewrite is rejected if it adds or drops a number, contains a link, email or website name, repeats a word, or isn't a real finding, and the built-in text is used instead.
+- **HTTPS only.** HSTS is sent on HTTPS, and the stats login cookie is always `Secure`, `HttpOnly` and `SameSite=Strict`.
 - **Anonymous stats.** Visits are counted with a daily-salted hash: no cookies and no stored IP addresses. The stats page is password-protected, with a login lockout.
 - **Consent first.** A WhatsApp number is only sent when the visitor ticks the consent box (PDPA), and Sheet cells are protected against formula injection.
 
@@ -79,7 +81,7 @@ Open http://127.0.0.1:8080. Copy `.env.example` to `.env` to turn on AI text, em
 py -3 -m unittest discover -s tests
 ```
 
-27 tests cover the private-address guard, the checks against local test pages, scoring and advice, the AI rewrite rules and fallbacks, usage stats, login, and every API endpoint (rate limits, origin check, size limits, static file paths).
+32 tests cover the private-address guard, the checks against local test pages, scoring and advice, the AI rewrite rules and fallbacks, usage stats, login, and every API endpoint (rate limits, origin check, size limits, static file paths).
 
 ## Project structure
 
@@ -122,6 +124,8 @@ Open `/stats` and log in with `STATS_PASSWORD`. The page refreshes every 5 secon
 ## Known limits
 
 - **JavaScript-built sites** (React and similar) are checked from their raw HTML, so headings and links built in the browser can look missing. The report warns the visitor when it spots one.
+- **Very slow sites** (over 15 seconds to send their homepage) are reported as unreachable rather than scored.
+- **Shared connections:** people behind one office or mobile network share an IP, so they share the check limits and wait for each other's check to finish.
 - **Homepage only.** Site Doctor checks one page and doesn't run a real browser, so visual design and real phone rendering aren't judged.
 - **Rate limits and stats logins live in memory**, so a restart resets them. Usage totals are safe in the Sheet.
 - **DNS rebinding:** a DNS answer that changes between the safety check and the connection isn't caught. This is acceptable on Render, where nothing private sits next to the app.

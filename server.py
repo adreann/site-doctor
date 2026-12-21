@@ -49,6 +49,9 @@ LIMITS = {"check": [(4, 60), (30, 86400)], "email": [(3, 3600)], "lead": [(3, 36
 _hits: dict[tuple, deque] = {}
 _hits_lock = threading.Lock()
 _running = threading.BoundedSemaphore(4)  # at most 4 checks fetch other sites at once
+CHECK_DEADLINE = 30  # seconds for a whole check, however slowly the other site answers
+_active: set[str] = set()  # visitors with a check running right now (one each)
+_active_lock = threading.Lock()
 
 REPORT_TTL = 2 * 3600
 SESSION_TTL = 12 * 3600
@@ -94,9 +97,31 @@ def find_report(rid) -> tuple[str, dict]:
     return item[1], item[2]
 
 
+def run_with_deadline(url: str) -> dict:
+    """Run the checks, but give up after CHECK_DEADLINE seconds so a slow site can't hold a slot."""
+    box: dict = {}
+
+    def work():
+        try:
+            box["result"] = checks.analyze(url)
+        except Exception as exc:  # handed back to the request thread below
+            box["error"] = exc
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(CHECK_DEADLINE)
+    if worker.is_alive():
+        # shortcut: the abandoned thread finishes on its own when its socket times out; fine at 30 checks/day/IP
+        raise checks.CheckError("too_slow", "That website took too long to answer, so we stopped. Is it very slow or down?")
+    if "error" in box:
+        raise box["error"]
+    return box["result"]
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "SiteDoctor"
     sys_version = ""
+    timeout = 20  # drop connections that send a request too slowly (slowloris)
 
     # ── plumbing ──
     def client_ip(self) -> str:
@@ -117,6 +142,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if self.headers.get("X-Forwarded-Proto") == "https":
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -127,6 +154,11 @@ class Handler(BaseHTTPRequestHandler):
     def stats_token(self) -> str:
         cookies = dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
         return cookies.get("sd_stats", "")
+
+    def secure_flag(self) -> str:
+        """Cookies are HTTPS-only everywhere except a local test server."""
+        host = self.headers.get("Host", "").rsplit(":", 1)[0].strip("[]")
+        return "" if host in ("localhost", "127.0.0.1", "::1") else "; Secure"
 
     def stats_session(self) -> bool:
         return _sessions.get(self.stats_token(), 0) > time.time()
@@ -205,17 +237,26 @@ class Handler(BaseHTTPRequestHandler):
             self.error(500, "server", "Something went wrong on our side. Please try again.")
 
     def api_check(self, data: dict) -> None:
-        if not allowed("check", self.client_ip()):
+        ip = self.client_ip()
+        if not allowed("check", ip):
             return self.error(429, "rate_limited", "You've run a lot of checks. Please wait a minute and try again.")
-        if not _running.acquire(timeout=20):
-            return self.error(503, "busy", "Site Doctor is busy right now. Please try again in a minute.")
+        with _active_lock:
+            if ip in _active:
+                return self.error(429, "rate_limited", "Your last check is still running. Please wait for it to finish.")
+            _active.add(ip)
         try:
-            result = checks.analyze(str(data.get("url", "")))
+            if not _running.acquire(timeout=20):
+                return self.error(503, "busy", "Site Doctor is busy right now. Please try again in a minute.")
+            try:
+                result = run_with_deadline(str(data.get("url", "")))
+            finally:
+                _running.release()
         except checks.CheckError as e:
             stats.count("failed_scans")
             return self.error(422, e.code, str(e))
         finally:
-            _running.release()
+            with _active_lock:
+                _active.discard(ip)
         report = advice.build(result)
         now = datetime.now(MYT)
         report["checked_at"] = now.strftime("%d %b %Y, %H:%M") + " (MYT)"
@@ -263,12 +304,11 @@ class Handler(BaseHTTPRequestHandler):
         for k in [k for k, t in _sessions.items() if t < now]:
             del _sessions[k]
         _sessions[token] = now + SESSION_TTL
-        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-        self.json(200, {"ok": True}, {"Set-Cookie": f"sd_stats={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}{secure}"})
+        self.json(200, {"ok": True}, {"Set-Cookie": f"sd_stats={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}{self.secure_flag()}"})
 
     def api_logout(self, data: dict) -> None:
         _sessions.pop(self.stats_token(), None)
-        self.json(200, {"ok": True}, {"Set-Cookie": "sd_stats=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
+        self.json(200, {"ok": True}, {"Set-Cookie": f"sd_stats=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{self.secure_flag()}"})
 
 
 def main() -> None:

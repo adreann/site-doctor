@@ -1,9 +1,11 @@
 """Run: py -3 -m unittest discover -s tests   (from the website-audit-tool folder)"""
+import http.client
 import io
 import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -57,6 +59,38 @@ class UrlSafety(unittest.TestCase):
             with self.assertRaises(checks.CheckError, msg=url) as cm:
                 checks.assert_public(url)
             self.assertEqual(cm.exception.code, "blocked")
+
+    def test_bad_port_is_a_friendly_error(self):
+        for bad in ("example.com:99999", "example.com:abc"):
+            with self.assertRaises(checks.CheckError, msg=bad) as cm:
+                checks.normalize_url(bad)
+            self.assertEqual(cm.exception.code, "bad_url")
+        with self.assertRaises(checks.CheckError):
+            checks.assert_public("http://example.com:99999/")  # e.g. from a redirect
+
+    def test_slow_drip_page_hits_the_deadline(self):
+        class Drip(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                try:
+                    for _ in range(20):
+                        self.wfile.write(b"<" * 70000)  # each chunk arrives well inside the read timeout
+                        self.wfile.flush()
+                        time.sleep(0.5)
+                except OSError:
+                    pass
+
+            def log_message(self, *a):
+                pass
+        httpd, base = serve(Drip)
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        with mock.patch.object(checks, "assert_public", lambda url: None), mock.patch.object(checks, "DEADLINE", 1.5):
+            start = time.monotonic()
+            r = checks.fetch(base + "/")
+        self.assertEqual((r["ok"], r.get("error")), (False, "too slow"))
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_redirect_to_private_blocked(self):
         req = urllib.request.Request("https://example.com/")
@@ -186,6 +220,11 @@ class Advice(unittest.TestCase):
         self.assertFalse(advice.acceptable(original, "Speed up", "Your page is slow."))  # lost the number
         self.assertFalse(advice.acceptable(original, "", "It took 3.8 seconds."))
         self.assertFalse(advice.acceptable(original, None, "It took 3.8 seconds."))
+        self.assertFalse(advice.acceptable(original, "Speed up", "It took 3.8 seconds. Call 012-345 6789."))  # added number
+        self.assertFalse(advice.acceptable(original, "Speed up", "It took 3.8 seconds. Visit fixit.example."))  # website
+        self.assertFalse(advice.acceptable(original, "Speed up", "It took 3.8 seconds. Email a@b.my."))  # email
+        self.assertFalse(advice.acceptable(original, "Speed up", "It took 3.8 seconds, see https://x.io"))  # link
+        self.assertTrue(advice.acceptable(original, "Speed up", "It took 3.8 seconds, e.g. on mobile data."))
 
     def test_ai_prompt_has_site_and_schema(self):
         result = {"score": 80, "final_url": "https://www.kopiteduh.com.my/", "site_title": "Kopi Teduh",
@@ -312,6 +351,46 @@ class Server(unittest.TestCase):
         self.assertEqual(status, 200)
         saved = json.loads((Path(self.tmp.name) / "data" / "leads.jsonl").read_text(encoding="utf-8"))
         self.assertEqual((saved["WhatsApp"], saved["Score"], saved["Consent"]), ("60123456789", 62, "yes"))
+
+    def test_check_deadline(self):
+        def slow(url):
+            time.sleep(2)
+            return self.REPORT
+        with mock.patch.object(checks, "analyze", side_effect=slow), mock.patch.object(server, "CHECK_DEADLINE", 0.5):
+            status, data, _ = self.call("/api/check", {"url": "kopiteduh.com.my"})
+        self.assertEqual((status, data["code"]), (422, "too_slow"))
+
+    def test_one_check_at_a_time_per_visitor(self):
+        def slow(url):
+            time.sleep(1)
+            return self.REPORT
+        results = []
+        with mock.patch.object(checks, "analyze", side_effect=slow):
+            threads = [threading.Thread(target=lambda: results.append(self.call("/api/check", {"url": "a.com"})[0]))
+                       for _ in range(2)]
+            for t in threads:
+                t.start()
+                time.sleep(0.2)
+            for t in threads:
+                t.join()
+        self.assertEqual(sorted(results), [200, 429])
+
+    def test_https_headers_and_cookie(self):
+        self.assertEqual(server.Handler.timeout, 20)
+        host, port = self.base.split("//")[1].split(":")
+        conn = http.client.HTTPConnection(host, int(port), timeout=10)
+        conn.request("GET", "/healthz", headers={"X-Forwarded-Proto": "https"})
+        self.assertIn("max-age", conn.getresponse().getheader("Strict-Transport-Security") or "")
+        conn.close()
+        server.os.environ["STATS_PASSWORD"] = "pw"
+        self.addCleanup(server.os.environ.pop, "STATS_PASSWORD", None)
+        for host_header, secure in (("site-doctor.example", True), (f"127.0.0.1:{port}", False)):
+            conn = http.client.HTTPConnection(host, int(port), timeout=10)
+            conn.request("POST", "/api/stats/login", body=json.dumps({"password": "pw"}),
+                         headers={"Content-Type": "application/json", "Host": host_header})
+            cookie = conn.getresponse().getheader("Set-Cookie")
+            conn.close()
+            self.assertEqual("; Secure" in cookie, secure, host_header)
 
     def test_rate_limit(self):
         codes = [self.call("/api/check", {"url": "kopiteduh.com.my"})[0] for _ in range(5)]

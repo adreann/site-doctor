@@ -15,8 +15,9 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 USER_AGENT = "Mozilla/5.0 (compatible; SiteDoctor/1.0; +free one-page check by ADIM Studio)"
-TIMEOUT = 10
-MAX_HTML_KB = 3072
+TIMEOUT = 10        # per network read
+DEADLINE = 15       # whole download: a slow-drip page can't hold a check open
+MAX_HTML_KB = 1024
 SLOW_MS = 3000
 LARGE_HTML_KB = 500
 MANY_SCRIPTS = 25
@@ -44,6 +45,10 @@ def normalize_url(raw: str) -> str:
         raw = "https://" + raw
     p = urlparse(raw)
     host = (p.hostname or "").lower()
+    try:
+        p.port  # raises ValueError for ports like :99999 or :abc
+    except ValueError:
+        raise CheckError("bad_url", "Please type a website address, like yourshop.com.my")
     if p.scheme not in ("http", "https") or "." not in host or p.username or p.password:
         raise CheckError("bad_url", "Please type a website address, like yourshop.com.my")
     return raw
@@ -53,10 +58,14 @@ def assert_public(url: str) -> None:
     """Refuse anything that isn't a public website on the normal web ports."""
     p = urlparse(url)
     host = p.hostname or ""
-    if p.scheme not in ("http", "https") or (p.port and p.port not in (80, 443)):
+    try:
+        port = p.port
+    except ValueError:  # a redirect can carry a broken port too
+        raise CheckError("blocked", "Only normal websites (http or https) can be checked.")
+    if p.scheme not in ("http", "https") or (port and port not in (80, 443)):
         raise CheckError("blocked", "Only normal websites (http or https) can be checked.")
     try:
-        infos = socket.getaddrinfo(host, p.port or (443 if p.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo(host, port or (443 if p.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except (socket.gaierror, UnicodeError):
         raise CheckError("not_found", f"We couldn't find {host}. Check the spelling and try again.")
     for info in infos:
@@ -85,7 +94,14 @@ def fetch(url: str, max_kb: int = MAX_HTML_KB) -> dict:
     try:
         with _opener.open(req, timeout=TIMEOUT) as resp:
             limit = max_kb * 1024
-            body = resp.read(limit + 1)
+            body = b""
+            while len(body) <= limit:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                body += chunk
+                if time.monotonic() - t0 > DEADLINE:
+                    return {"ok": False, "status": 0, "error": "too slow"}
             charset = resp.headers.get_content_charset() or "utf-8"
             return {"ok": True, "status": resp.status, "final_url": resp.geturl(),
                     "elapsed_ms": int((time.monotonic() - t0) * 1000), "bytes": len(body),
