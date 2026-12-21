@@ -11,6 +11,8 @@ services:
         value: "3.12.8"
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      - key: CLIENT_IP_HEADER
+        value: True-Client-IP
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: GEMINI_API_KEY

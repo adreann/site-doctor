@@ -36,6 +36,8 @@ STATIC = ROOT / "static"
 MAX_BODY = 4096
 MYT = timezone(timedelta(hours=8))
 PROXY_HOPS = int(os.environ.get("TRUSTED_PROXY_HOPS", "0"))
+# Render sits behind Cloudflare, which sets True-Client-IP itself; only trust it when told to.
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
 CSP = ("default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
@@ -98,6 +100,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── plumbing ──
     def client_ip(self) -> str:
+        trusted = self.headers.get(CLIENT_IP_HEADER, "").strip() if CLIENT_IP_HEADER else ""
+        if trusted:
+            return trusted
         fwd = [p.strip() for p in self.headers.get("X-Forwarded-For", "").split(",") if p.strip()]
         return fwd[-PROXY_HOPS] if PROXY_HOPS and len(fwd) >= PROXY_HOPS else self.client_address[0]
 
@@ -164,6 +169,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/healthz":
             return self.json(200, {"ok": True})
+        if path == "/api/whoami":  # shows a visitor only their own address, to check rate limiting is per visitor
+            return self.json(200, {"ip": self.client_ip()})
         if path == "/api/config":
             return self.json(200, {"email": notify.email_enabled()})
         if path == "/api/stats":

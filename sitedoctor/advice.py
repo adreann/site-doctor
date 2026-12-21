@@ -148,8 +148,10 @@ def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
         with urllib.request.urlopen(req, timeout=15) as resp:
             answer = json.loads(resp.read())
         items = json.loads(answer["candidates"][0]["content"]["parts"][0]["text"])["items"]
-    except Exception:
-        return False  # quota, timeout or odd output: the template text stays
+    except Exception as exc:  # quota, timeout, wrong model name or odd output: the template text stays
+        detail = exc.read().decode("utf-8", "replace")[:300] if hasattr(exc, "read") else ""
+        print(f"AI rewrite skipped: {type(exc).__name__} {getattr(exc, 'code', '')} {detail}".strip())
+        return False
     by_id = {t["id"]: t for t in todo}
     used = False
     for item in items if isinstance(items, list) else []:

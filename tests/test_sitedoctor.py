@@ -257,6 +257,13 @@ class Server(unittest.TestCase):
         codes = [self.call("/api/check", {"url": "kopiteduh.com.my"})[0] for _ in range(5)]
         self.assertEqual(codes, [200, 200, 200, 200, 429])
 
+    def test_client_ip_header(self):
+        self.assertEqual(self.call("/api/whoami")[1]["ip"], "127.0.0.1")  # header ignored unless configured
+        with mock.patch.object(server, "CLIENT_IP_HEADER", "True-Client-IP"):
+            req = urllib.request.Request(self.base + "/api/whoami", headers={"True-Client-IP": "203.0.113.7"})
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(json.loads(r.read())["ip"], "203.0.113.7")
+
     def test_request_guards(self):
         self.assertEqual(self.call("/api/check", {"url": "x.com"}, {"Origin": "https://evil.example"})[0], 403)
         self.assertEqual(self.call("/api/check", {"url": "x.com"}, {"Content-Type": "text/plain"})[0], 415)

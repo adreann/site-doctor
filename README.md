@@ -67,7 +67,7 @@ Open `/stats` and log in with `STATS_PASSWORD`. The page refreshes every 10 seco
 
 - **Sleeping server:** the free Render plan sleeps after about 15 idle minutes, so the next check takes up to a minute. The page tells the visitor while it waits.
 - **JavaScript-built sites** (React and similar) are checked from their raw HTML. Headings and contact links built in the browser can look missing. The report says so when it spots such a page.
-- **Rate limits** live in memory: 4 checks a minute and 30 a day per visitor. A restart resets them. `TRUSTED_PROXY_HOPS=1` assumes Render adds the visitor's IP as the last `X-Forwarded-For` entry. After the first deploy, confirm two different networks don't share one limit.
+- **Rate limits** live in memory: 4 checks a minute and 30 a day per visitor. A restart resets them. On Render the visitor's IP comes from Cloudflare's `True-Client-IP` header (`CLIENT_IP_HEADER` in `render.yaml`), because Render adds its own proxy address to the end of `X-Forwarded-For`. `/api/whoami` shows a visitor the address the server sees for them.
 - **Private-address guard:** it checks every address and redirect before fetching. A DNS answer that changes between that check and the connection (DNS rebinding) isn't caught. This is acceptable on Render, where nothing private sits next to the app.
 - **Save as PDF** uses the browser's print dialog ("Save as PDF" as the printer). There's no server-side PDF.
 - **Gemini model name:** `gemini-2.5-flash` may be renamed over time. If AI text stops appearing, set `GEMINI_MODEL` to a current free model. Until then, the template text keeps working.
