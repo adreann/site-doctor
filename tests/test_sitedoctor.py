@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
-from sitedoctor import advice, checks, notify  # noqa: E402
+from sitedoctor import advice, checks, notify, stats  # noqa: E402
 
 GOOD = b"""<!doctype html><html lang="en"><head><title>Kopi Teduh - cafe in Subang Bestari</title>
 <meta name="viewport" content="width=device-width"><meta name="description" content="Quiet cafe.">
@@ -162,12 +162,59 @@ class Notify(unittest.TestCase):
                 notify.clean_email(bad)
 
 
+def reset_stats():
+    for d in (stats._days, stats._seen, stats._live):
+        d.clear()
+    stats._dirty.clear()
+
+
+class Stats(unittest.TestCase):
+    def setUp(self):
+        reset_stats()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        p = mock.patch.object(notify, "ROOT", Path(self.tmp.name))
+        p.start()
+        self.addCleanup(p.stop)
+        for k in ("LEADS_WEBHOOK_URL", "LEADS_TOKEN"):
+            server.os.environ.pop(k, None)
+
+    def test_counts_visitors_once_and_live(self):
+        a = stats.visitor_key("1.1.1.1", "Chrome")
+        b = stats.visitor_key("2.2.2.2", "Chrome")
+        self.assertEqual(a, stats.visitor_key("1.1.1.1", "Chrome"))
+        for key, view in ((a, True), (a, True), (a, False), (b, True)):
+            stats.ping(key, view)
+        stats.count("scans")
+        snap = stats.snapshot()
+        self.assertEqual(snap["live"], 2)
+        self.assertEqual((snap["today"]["views"], snap["today"]["visitors"], snap["today"]["scans"]), (3, 2, 1))
+        with mock.patch.object(stats.time, "time", return_value=stats.time.time() + 200):
+            self.assertEqual(stats.snapshot()["live"], 0)
+
+    def test_save_and_load_file(self):
+        stats.count("scans")
+        stats.flush()
+        reset_stats()
+        stats.load()
+        self.assertEqual(stats.snapshot()["all_time"]["scans"], 1)
+
+    def test_failed_save_is_retried(self):
+        stats.count("emails")
+        with mock.patch.dict("os.environ", {"LEADS_WEBHOOK_URL": "https://x.example", "LEADS_TOKEN": "t"}), \
+                mock.patch.object(notify, "_post_json", side_effect=OSError("down")):
+            stats.flush()
+        self.assertEqual(stats._dirty, {stats.today()})
+
+
 class Server(unittest.TestCase):
     REPORT = {"url": "https://kopiteduh.com.my/", "final_url": "https://kopiteduh.com.my/", "site_title": "Kopi",
               "score": 62, "findings": [{"id": "meta_desc", "status": "fail", "severity": "med", "data": {}}]}
 
     def setUp(self):
         server._hits.clear()
+        server._sessions.clear()
+        reset_stats()
         self.tmp = tempfile.TemporaryDirectory()
         patches = [mock.patch.object(checks, "analyze", return_value=self.REPORT),
                    mock.patch.object(notify, "ROOT", Path(self.tmp.name)),
@@ -175,7 +222,7 @@ class Server(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        for k in ("LEADS_WEBHOOK_URL", "LEADS_TOKEN", "BREVO_API_KEY", "MAIL_FROM", "GEMINI_API_KEY"):
+        for k in ("LEADS_WEBHOOK_URL", "LEADS_TOKEN", "BREVO_API_KEY", "MAIL_FROM", "GEMINI_API_KEY", "STATS_PASSWORD"):
             server.os.environ.pop(k, None)
         self.httpd, self.base = serve(server.Handler)
         self.addCleanup(self.httpd.server_close)
@@ -216,6 +263,37 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/check", raw=b"{" + b" " * 5000 + b"}")[0], 413)
         self.assertEqual(self.call("/api/lead", {"id": "nope", "whatsapp": "0123456789", "consent": True})[0], 400)
         self.assertEqual(self.call("/api/email", {"id": "x", "email": "a@b.my"})[0], 404)  # email not configured
+
+    def test_stats_login_and_counts(self):
+        self.assertEqual(self.call("/api/ping", {"view": True})[0], 200)
+        self.call("/api/check", {"url": "kopiteduh.com.my"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(self.base + "/stats")
+        self.assertEqual(cm.exception.code, 404)  # no password set = stats page off
+        server.os.environ["STATS_PASSWORD"] = "correct horse"
+        self.addCleanup(server.os.environ.pop, "STATS_PASSWORD", None)
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(self.base + "/api/stats")
+        self.assertEqual(cm.exception.code, 401)
+        self.assertEqual(self.call("/api/stats/login", {"password": "nope"})[0], 401)
+        status, _, headers = self.call("/api/stats/login", {"password": "correct horse"})
+        self.assertEqual(status, 200)
+        cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertIn("HttpOnly", headers["Set-Cookie"])
+        req = urllib.request.Request(self.base + "/api/stats", headers={"Cookie": cookie})
+        with urllib.request.urlopen(req) as r:
+            snap = json.loads(r.read())
+        self.assertEqual((snap["live"], snap["today"]["views"], snap["today"]["scans"]), (1, 1, 1))
+        self.call("/api/stats/logout", {}, {"Cookie": cookie})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req)
+        self.assertEqual(cm.exception.code, 401)
+
+    def test_login_rate_limited(self):
+        server.os.environ["STATS_PASSWORD"] = "pw"
+        self.addCleanup(server.os.environ.pop, "STATS_PASSWORD", None)
+        codes = [self.call("/api/stats/login", {"password": "x"})[0] for _ in range(6)]
+        self.assertEqual(codes, [401] * 5 + [429])
 
     def test_static_files(self):
         with urllib.request.urlopen(self.base + "/") as r:

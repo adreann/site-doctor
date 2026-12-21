@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Site Doctor · Stats</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/stats.css">
+  <script src="/static/stats.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <span>Site Doctor · Stats</span>
+    <button class="btn light logout" type="button" id="logout" hidden>Log out</button>
+  </header>
+
+  <main class="stats">
+    <form class="login" id="login" novalidate hidden>
+      <h1>Owner stats</h1>
+      <label for="password">Password</label>
+      <div class="row">
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button class="btn primary" type="submit">Log in</button>
+      </div>
+      <p class="error" role="alert"></p>
+    </form>
+
+    <section class="board" id="board" aria-labelledby="board-h" hidden>
+      <div class="board-head">
+        <h1 id="board-h">Usage</h1>
+        <p class="updated" role="status"></p>
+      </div>
+
+      <div class="live">
+        <span class="pulse" aria-hidden="true"></span>
+        <p class="live-count"><b id="live">0</b> on the site right now</p>
+      </div>
+
+      <section aria-labelledby="totals-h">
+        <h2 id="totals-h">Totals</h2>
+        <div class="table-wrap">
+          <table class="figures">
+            <thead><tr id="totals-head"></tr></thead>
+            <tbody id="totals"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="days-h">
+        <h2 id="days-h">Last 14 days</h2>
+        <div class="table-wrap">
+          <table class="figures">
+            <thead><tr id="days-head"></tr></thead>
+            <tbody id="days"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="days-empty" hidden>No visits yet. Numbers appear here after the first visitor opens Site Doctor.</p>
+      </section>
+
+      <p class="note" id="storage"></p>
+    </section>
+  </main>
+</body>
+</html>

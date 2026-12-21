@@ -6,6 +6,7 @@ A free website check-up by ADIM Studio. A business owner pastes their website ad
 - five vital signs (Speed, Phones, Google, Contact, Safety)
 - a plain-English to-do list with effort tags, optionally rewritten by Google Gemini
 - Save as PDF, an optional emailed copy, and an opt-in "Ask for help" WhatsApp request to ADIM Studio
+- a private `/stats` page for the owner: people on the site right now, plus visitors, page views, scans, help requests and emails for today, the last 7 days, all time and each of the last 14 days
 
 Python standard library only: no packages to install.
 
@@ -34,6 +35,7 @@ Covers the URL safety guard (private addresses, redirects), the checks against l
 | 17 homepage checks + private-address guard | `sitedoctor/checks.py` (ported from `D:\WebDevBusiness\mkt\audit.py`) |
 | Vital signs, verdict, to-do text, Gemini rewrite | `sitedoctor/advice.py` |
 | Email (Brevo) and leads (Google Sheet) | `sitedoctor/notify.py`, `apps-script/site-doctor-leads.gs` |
+| Anonymous usage counts and the `/stats` page | `sitedoctor/stats.py`, `static/stats.html`, `static/stats.js`, `static/stats.css` |
 | Page | `static/index.html`, `static/app.css`, `static/app.js` |
 | Plan diagram and screenshots | `docs/` |
 
@@ -46,10 +48,20 @@ Score: start at 100 and subtract per problem (big problems 8–15 points, small 
 3. In the service's Environment tab, fill in the keys you want:
    - `GEMINI_API_KEY`: free key from https://aistudio.google.com/apikey
    - `BREVO_API_KEY` and `MAIL_FROM`: free Brevo account with a verified sender address
-   - `LEADS_WEBHOOK_URL` and `LEADS_TOKEN`: follow the steps at the top of `apps-script/site-doctor-leads.gs`
+   - `LEADS_WEBHOOK_URL` and `LEADS_TOKEN`: follow the steps at the top of `apps-script/site-doctor-leads.gs` (the same web app also stores the daily usage totals)
+   - `STATS_PASSWORD`: a long password of your own for `/stats`. Leave it empty to switch the stats page off.
 4. Open the `.onrender.com` address and run a check.
 
 Anything left empty switches off cleanly: no AI key means template text, no email key hides the email box, and no leads webhook means leads are written to `data/leads.jsonl`. Render's free disk is wiped on every restart, so set the webhook before going live.
+
+## Usage stats
+
+Open `/stats` and log in with `STATS_PASSWORD`. The page refreshes every 10 seconds.
+
+- **On the site right now:** open Site Doctor tabs that pinged in the last 75 seconds. A tab pings when it opens and every 30 seconds while it's visible.
+- **Visitors:** counted once per person per day, using a hash of IP address + browser + a random salt that changes daily and is never saved. No cookies, and no IP addresses are stored. A server restart picks a new salt, so someone who visits before and after a restart on the same day counts twice.
+- **Saving:** totals are saved every 2 minutes and when Render stops the server, to the "Site Doctor stats" tab of the Google Sheet, or to `data/stats.json` when no webhook is set. Without the Sheet, Render's free disk loses them on restart.
+- Login sessions live in memory, so you log in again after the server restarts.
 
 ## Known limits
 

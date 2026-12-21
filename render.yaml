@@ -23,3 +23,5 @@ services:
         sync: false
       - key: LEADS_TOKEN
         sync: false
+      - key: STATS_PASSWORD
+        sync: false

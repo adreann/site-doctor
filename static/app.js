@@ -207,3 +207,8 @@ wire('#lead-form', '/api/lead', f => {
   const whatsapp = f.whatsapp.value.trim();
   return /^[\d\s\-()+]{9,20}$/.test(whatsapp) ? { whatsapp, consent: true } : 'Please type a Malaysian mobile number, like 012-345 6789';
 });
+
+// ── Anonymous usage count: one view on load, then a heartbeat while the tab is open ──
+const ping = view => post('/api/ping', { view }).catch(() => {});
+ping(true);
+setInterval(() => { if (document.visibilityState === 'visible') ping(false); }, 30000);

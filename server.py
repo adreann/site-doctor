@@ -3,9 +3,12 @@
 Local:  py -3 server.py        -> http://127.0.0.1:8080
 Render: python server.py       (Render sets PORT; see render.yaml)
 """
+import hmac
 import json
 import os
 import secrets
+import signal
+import sys
 import threading
 import time
 from collections import deque
@@ -27,7 +30,7 @@ def load_dotenv(path: Path) -> None:
 
 load_dotenv(ROOT / ".env")
 
-from sitedoctor import advice, checks, notify  # noqa: E402  (after .env so keys are visible)
+from sitedoctor import advice, checks, notify, stats  # noqa: E402  (after .env so keys are visible)
 
 STATIC = ROOT / "static"
 MAX_BODY = 4096
@@ -39,12 +42,15 @@ CSP = ("default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-
        "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
 # (requests, seconds) per visitor IP
-LIMITS = {"check": [(4, 60), (30, 86400)], "email": [(3, 3600)], "lead": [(3, 3600)]}
+LIMITS = {"check": [(4, 60), (30, 86400)], "email": [(3, 3600)], "lead": [(3, 3600)],
+          "ping": [(30, 60)], "login": [(5, 900)]}
 _hits: dict[tuple, deque] = {}
 _hits_lock = threading.Lock()
 _running = threading.BoundedSemaphore(4)  # at most 4 checks fetch other sites at once
 
 REPORT_TTL = 2 * 3600
+SESSION_TTL = 12 * 3600
+_sessions: dict[str, float] = {}  # stats login token -> expiry (memory only: a restart means log in again)
 _reports: dict[str, tuple[float, str, dict]] = {}
 _reports_lock = threading.Lock()
 
@@ -95,8 +101,10 @@ class Handler(BaseHTTPRequestHandler):
         fwd = [p.strip() for p in self.headers.get("X-Forwarded-For", "").split(",") if p.strip()]
         return fwd[-PROXY_HOPS] if PROXY_HOPS and len(fwd) >= PROXY_HOPS else self.client_address[0]
 
-    def send(self, status: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
+    def send(self, status: int, body: bytes, ctype: str, cache: str = "no-store", headers: dict | None = None) -> None:
         self.send_response(status)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
@@ -108,8 +116,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def json(self, status: int, data: dict) -> None:
-        self.send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+    def json(self, status: int, data: dict, headers: dict | None = None) -> None:
+        self.send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers=headers)
+
+    def stats_token(self) -> str:
+        cookies = dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
+        return cookies.get("sd_stats", "")
+
+    def stats_session(self) -> bool:
+        return _sessions.get(self.stats_token(), 0) > time.time()
 
     def error(self, status: int, code: str, message: str) -> None:
         self.json(status, {"error": message, "code": code})
@@ -151,6 +166,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {"ok": True})
         if path == "/api/config":
             return self.json(200, {"email": notify.email_enabled()})
+        if path == "/api/stats":
+            if not self.stats_session():
+                return self.error(401, "login", "Please log in.")
+            return self.json(200, stats.snapshot())
+        if path == "/stats":
+            path = "/static/stats.html" if os.environ.get("STATS_PASSWORD") else "/missing"
         name = "index.html" if path == "/" else path.removeprefix("/static/") if path.startswith("/static/") else ""
         file = (STATIC / name).resolve()
         if name and file.is_file() and STATIC in file.parents and file.suffix in TYPES:
@@ -159,7 +180,8 @@ class Handler(BaseHTTPRequestHandler):
         self.error(404, "not_found", "Not found.")
 
     def do_POST(self):
-        routes = {"/api/check": self.api_check, "/api/email": self.api_email, "/api/lead": self.api_lead}
+        routes = {"/api/check": self.api_check, "/api/email": self.api_email, "/api/lead": self.api_lead,
+                  "/api/ping": self.api_ping, "/api/stats/login": self.api_login, "/api/stats/logout": self.api_logout}
         route = routes.get(self.path.split("?")[0])
         if not route:
             return self.error(404, "not_found", "Not found.")
@@ -183,6 +205,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = checks.analyze(str(data.get("url", "")))
         except checks.CheckError as e:
+            stats.count("failed_scans")
             return self.error(422, e.code, str(e))
         finally:
             _running.release()
@@ -190,6 +213,7 @@ class Handler(BaseHTTPRequestHandler):
         now = datetime.now(MYT)
         report["checked_at"] = now.strftime("%d %b %Y, %H:%M") + " (MYT)"
         rid = keep_report(result["final_url"], report)
+        stats.count("scans")
         self.json(200, {"id": rid, "url": result["final_url"], **report})
 
     def api_email(self, data: dict) -> None:
@@ -200,6 +224,7 @@ class Handler(BaseHTTPRequestHandler):
         if not allowed("email", self.client_ip()):
             return self.error(429, "rate_limited", "Too many emails. Please try again later.")
         notify.email_report(email, report, site)
+        stats.count("emails")
         self.json(200, {"ok": True, "message": f"Sent to {email}. Check your inbox (and spam folder)."})
 
     def api_lead(self, data: dict) -> None:
@@ -210,17 +235,50 @@ class Handler(BaseHTTPRequestHandler):
         if not allowed("lead", self.client_ip()):
             return self.error(429, "rate_limited", "We already have your request. We'll be in touch soon.")
         notify.save_lead(phone, report, site)
+        stats.count("help_requests")
         self.json(200, {"ok": True, "message": "Thanks! ADIM Studio will WhatsApp you within one working day."})
+
+    def api_ping(self, data: dict) -> None:
+        if allowed("ping", self.client_ip()):
+            stats.ping(stats.visitor_key(self.client_ip(), self.headers.get("User-Agent", "")), data.get("view") is True)
+        self.json(200, {"ok": True})
+
+    def api_login(self, data: dict) -> None:
+        password = os.environ.get("STATS_PASSWORD", "")
+        if not password:
+            return self.error(404, "not_found", "Not found.")
+        if not allowed("login", self.client_ip()):
+            return self.error(429, "rate_limited", "Too many tries. Please wait 15 minutes.")
+        if not hmac.compare_digest(str(data.get("password", "")).encode(), password.encode()):
+            return self.error(401, "login", "Wrong password.")
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        for k in [k for k, t in _sessions.items() if t < now]:
+            del _sessions[k]
+        _sessions[token] = now + SESSION_TTL
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        self.json(200, {"ok": True}, {"Set-Cookie": f"sd_stats={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}{secure}"})
+
+    def api_logout(self, data: dict) -> None:
+        _sessions.pop(self.stats_token(), None)
+        self.json(200, {"ok": True}, {"Set-Cookie": "sd_stats=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
 
 
 def main() -> None:
     port = int(os.environ.get("PORT", "8080"))
     host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    stats.load()
+    stats.autosave()
+    # Render stops the free server when idle: save the counts first.
+    signal.signal(signal.SIGTERM, lambda *_: (stats.flush(), sys.exit(0)))
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
     print(f"Site Doctor on http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  "
           f"(AI: {'on' if os.environ.get('GEMINI_API_KEY') else 'off'}, email: {'on' if notify.email_enabled() else 'off'})")
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        stats.flush()
 
 
 if __name__ == "__main__":
