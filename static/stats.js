@@ -5,7 +5,7 @@ const COLUMNS = [
   ['failed_scans', 'Failed scans'], ['help_requests', 'Help requests'], ['emails', 'Emails sent'],
 ];
 const PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['all_time', 'All time']];
-const REFRESH_MS = 10000;
+const REFRESH_MS = 5000;
 let timer = null;
 
 function cell(tag, text) {
@@ -49,7 +49,7 @@ async function refresh() {
   const data = await res.json();
   show('board');
   $('#live').textContent = data.live;
-  $('.updated').textContent = `Updated ${data.updated} (MYT), refreshes every 10 seconds`;
+  $('.updated').textContent = `Updated ${data.updated} (MYT), refreshes every 5 seconds`;
   $('#totals').replaceChildren(...PERIODS.map(([key, label]) => bodyRow(label, data[key])));
   $('#days').replaceChildren(...data.days.map(d => bodyRow(d.date, d)));
   $('#days-empty').hidden = data.days.length > 0;
