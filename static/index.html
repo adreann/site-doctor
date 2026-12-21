@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Site Doctor · Free website check-up by ADIM Studio</title>
+  <meta name="description" content="Free website health check for Malaysian small businesses. Get a score out of 100 and a plain-English to-do list in about 10 seconds.">
+  <meta property="og:title" content="Site Doctor · Is your website losing you customers?">
+  <meta property="og:description" content="Free check for speed, phones, Google and trust. Score out of 100 plus a plain-English to-do list.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <span>Site Doctor</span>
+    <span>by ADIM Studio</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Is your website losing you customers?</h1>
+        <p class="bm">Check Your Website For Free.</p>
+        <p class="lede">Up to 17 checks for speed, phones, Google, contact and safety. A score out of 100 and a plain-English to-do list in about 10 seconds. Free, no sign-up.</p>
+      </div>
+      <form class="check" id="check-form" novalidate>
+        <label for="url">Website address</label>
+        <div class="row">
+          <input id="url" name="url" type="text" inputmode="url" placeholder="yourshop.com.my" autocomplete="url" spellcheck="false" maxlength="300" aria-describedby="url-error url-note" required>
+          <button class="btn primary" type="submit">Check my site</button>
+        </div>
+        <p class="error" id="url-error" hidden></p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+        <p class="status" role="status"></p>
+        <small id="url-note">We look at your homepage only, and we don't save it.</small>
+      </form>
+    </section>
+
+    <section class="intro" id="intro" aria-labelledby="intro-h">
+      <h2 id="intro-h">What we check</h2>
+      <ul id="intro-list"></ul>
+    </section>
+
+    <section class="report" id="report" aria-labelledby="report-h" hidden>
+      <div class="site">
+        <h2 id="report-h" tabindex="-1">Check-up for <span data-field="host"></span></h2>
+        <p data-field="checked"></p>
+      </div>
+
+      <div class="sign" data-band="yellow">
+        <header>
+          <span class="label">Health score</span>
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        </header>
+        <p class="score"><b data-field="score">0</b><span>/100</span></p>
+        <p class="band-word" data-field="band"></p>
+        <p class="verdict"><span data-field="v-before"></span><mark data-field="v-mark"></mark><span data-field="v-after"></span></p>
+      </div>
+
+      <section class="vitals-box" aria-labelledby="vitals-h">
+        <h2 id="vitals-h">Vital signs</h2>
+        <ul class="vitals" id="vitals"></ul>
+      </section>
+
+      <dl class="facts">
+        <dt>Website</dt><dd data-field="url"></dd>
+        <dt>Checks</dt><dd data-field="tests"></dd>
+        <dt>Page</dt><dd>Homepage only</dd>
+      </dl>
+
+      <section class="todo-box" aria-labelledby="todo-h">
+        <h2 id="todo-h">Your to-do list</h2>
+        <ol class="todo" id="todo"></ol>
+        <p class="js-note" data-field="note"></p>
+        <p class="ai-note" data-field="ai"></p>
+      </section>
+
+      <aside class="aside">
+        <div class="card">
+          <h2>Keep your report</h2>
+          <button class="btn light" type="button" id="print">Save as PDF</button>
+          <form id="email-form" novalidate hidden>
+            <label for="email">Or email it to yourself (optional)</label>
+            <div class="field">
+              <input id="email" name="email" type="email" placeholder="you@business.com" autocomplete="email" maxlength="254" required>
+              <button class="btn light" type="submit">Send</button>
+            </div>
+            <p class="error" hidden></p>
+            <p class="ok" role="status"></p>
+          </form>
+        </div>
+        <div class="card help">
+          <h2>Too busy? We'll fix it for you.</h2>
+          <p>ADIM Studio can fix these for you, from RM399. We reply within one working day.</p>
+          <form id="lead-form" novalidate>
+            <label class="visually-hidden" for="whatsapp">Your WhatsApp number</label>
+            <input id="whatsapp" name="whatsapp" type="tel" placeholder="012-345 6789" autocomplete="tel" maxlength="20" required>
+            <label class="consent"><input type="checkbox" name="consent" required> OK for ADIM Studio to WhatsApp me about this report</label>
+            <button class="btn light" type="submit">Ask for help</button>
+            <p class="error" hidden></p>
+            <p class="ok" role="status"></p>
+          </form>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Site Doctor by ADIM Studio, Malaysia</span>
+    <span>We keep nothing unless you send us your WhatsApp number, which only ADIM Studio sees.</span>
+  </footer>
+
+  <template id="vital-tpl">
+    <li><b></b><span class="state"></span><small></small></li>
+  </template>
+  <template id="todo-tpl">
+    <li><span class="num"></span><div><h3></h3><p></p></div><span class="effort"></span></li>
+  </template>
+</body>
+</html>

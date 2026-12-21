@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: site-doctor
+    runtime: python
+    plan: free
+    buildCommand: "python --version"
+    startCommand: "python server.py"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: LEADS_WEBHOOK_URL
+        sync: false
+      - key: LEADS_TOKEN
+        sync: false

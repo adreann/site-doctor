@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Free Website Audit Tool: Project Plan</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      /* Colors: ADIM Studio brand (paper, ink, ultramarine accent) */
+      --color-paper:       #EEEBE3;
+      --color-card:        #F7F5F0;
+      --color-ink:         #151412;
+      --color-muted:       #4A4740;
+      --color-soft:        #5C5850;
+      --color-rule:        rgba(21,20,18,0.12);
+      --color-rule-strong: rgba(21,20,18,0.25);
+      --color-accent:      #2B2BD9;
+      --color-link:        #1F6F5C;
+
+      /* Fonts */
+      --font-sans:  'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+      --font-mono:  'Geist Mono', ui-monospace, Menlo, monospace;
+
+      /* Type sizes */
+      --text-eyebrow:  clamp(0.6vw, 0.75vw, 0.9vw);
+      --text-h1:       clamp(2.6vw, 3.4vw, 4vw);
+      --text-h2:       clamp(1.5vw, 1.8vw, 2.2vw);
+      --text-h3:       clamp(0.95vw, 1.05vw, 1.25vw);
+      --text-body:     clamp(0.95vw, 1.1vw, 1.3vw);
+      --text-small:    clamp(0.85vw, 0.95vw, 1.1vw);
+
+      /* Spacing */
+      --space-xs: 0.4vw;
+      --space-s:  0.8vw;
+      --space-m:  1.4vw;
+      --space-l:  2.4vw;
+      --space-xl: 4vw;
+
+      /* Shape */
+      --radius: 0.4vw;
+      --border: 0.08vw solid var(--color-rule);
+
+      /* Layout */
+      --page-max: 84vw;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      font-size: var(--text-body);
+      line-height: 1.55;
+      background: var(--color-paper);
+      color: var(--color-ink);
+      display: flex;
+      justify-content: center;
+      padding: var(--space-xl) var(--space-l);
+    }
+
+    main {
+      width: 100%;
+      max-width: var(--page-max);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xl);
+    }
+
+    .intro { display: flex; flex-direction: column; gap: var(--space-s); }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: var(--text-eyebrow);
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+    }
+
+    .intro h1 {
+      font-family: var(--font-serif);
+      font-size: var(--text-h1);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .intro p { color: var(--color-muted); max-width: 60ch; }
+
+    .figure { display: flex; flex-direction: column; gap: var(--space-m); }
+
+    .figure h2 {
+      font-family: var(--font-serif);
+      font-size: var(--text-h2);
+      font-weight: 400;
+      line-height: 1.2;
+    }
+
+    .figure-note { color: var(--color-muted); max-width: 64ch; }
+
+    /* Each diagram scrolls inside its own box on small screens. */
+    .diagram { overflow-x: auto; }
+    .diagram svg { display: block; width: 100%; }
+    /* min-width equals each viewBox width so labels never shrink below
+       readable size (the one px value: SVG text is sized in viewBox units). */
+    .diagram .arch  { min-width: 860px; }
+    .diagram .steps { min-width: 1000px; }
+
+    @media print {
+      .diagram { overflow-x: visible; }
+      .diagram .arch, .diagram .steps { min-width: 0; }
+    }
+
+    .cards {
+      list-style: none;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 1fr 0.9fr;
+      gap: var(--space-m);
+    }
+
+    .card {
+      background: var(--color-card);
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-m);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-s);
+    }
+
+    .card h3 {
+      font-size: var(--text-h3);
+      font-weight: 600;
+      padding-bottom: var(--space-s);
+      border-bottom: var(--border);
+    }
+
+    .card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      font-size: var(--text-small);
+      color: var(--color-muted);
+    }
+
+    .card li { display: flex; gap: var(--space-s); }
+    .card li::before { content: '—'; color: var(--color-rule-strong); }
+    .card b { color: var(--color-ink); font-weight: 600; }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-s);
+      padding-top: var(--space-m);
+      border-top: var(--border);
+      font-family: var(--font-mono);
+      font-size: var(--text-eyebrow);
+      color: var(--color-soft);
+    }
+
+    /* Tablet */
+    @media (max-width: 1024px) {
+      :root {
+        --text-eyebrow: 1.4vw;
+        --text-h1:      5.4vw;
+        --text-h2:      3.2vw;
+        --text-h3:      2vw;
+        --text-body:    2vw;
+        --text-small:   1.8vw;
+        --space-xs: 0.8vw;
+        --space-s:  1.4vw;
+        --space-m:  2.4vw;
+        --space-l:  3.6vw;
+        --space-xl: 6vw;
+        --radius:   0.8vw;
+        --border:   0.15vw solid var(--color-rule);
+        --page-max: 92vw;
+      }
+      .cards { grid-template-columns: 1fr 1fr; }
+    }
+
+    /* Phone */
+    @media (max-width: 600px) {
+      :root {
+        --text-eyebrow: 2.8vw;
+        --text-h1:      9vw;
+        --text-h2:      6vw;
+        --text-h3:      4.2vw;
+        --text-body:    4vw;
+        --text-small:   3.8vw;
+        --space-xs: 1.4vw;
+        --space-s:  2.4vw;
+        --space-m:  4vw;
+        --space-l:  5vw;
+        --space-xl: 10vw;
+        --radius:   1.6vw;
+        --border:   0.3vw solid var(--color-rule);
+        --page-max: 100vw;
+      }
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+
+  <header class="intro">
+    <p class="eyebrow">ADIM Studio · Project plan · 21 Dec 2026</p>
+    <h1>Free Website Audit Tool</h1>
+    <p>A business owner pastes their website address and gets a free health report: a score out of 100, what is wrong, and how to fix it, written in plain English by AI and downloadable as a PDF. If they want help, they can leave their WhatsApp number for ADIM Studio.</p>
+  </header>
+
+  <!-- ============ Diagram 1: how the parts connect ============ -->
+  <section class="figure" aria-labelledby="arch-h">
+    <h2 id="arch-h">1. How the parts connect</h2>
+    <p class="figure-note">The page only collects the address. All the real work happens on a small server, which reuses the 14 checks already built for your lead system.</p>
+    <div class="diagram">
+      <svg class="arch" viewBox="0 96 860 576" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="audit-arch-title audit-arch-desc">
+        <title id="audit-arch-title">Website audit tool: system overview</title>
+        <desc id="audit-arch-desc">The audit page sends a URL to the audit API, which runs the checks on the business website, has AI write a summary, returns a PDF report, and saves a lead to the ADIM CRM only if the visitor opts in.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4A4740"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2B2BD9"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1F6F5C"/></marker>
+        </defs>
+
+        <rect y="96" width="860" height="576" fill="#EEEBE3"/>
+
+        <!-- Zones -->
+        <rect x="24" y="240" width="180" height="112" rx="8" fill="rgba(21,20,18,0.02)" stroke="rgba(21,20,18,0.10)" stroke-width="0.8"/>
+        <rect x="60" y="244" width="108" height="12" rx="2" fill="#EEEBE3"/>
+        <text x="114" y="253" fill="#5C5850" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">VISITOR · BROWSER</text>
+
+        <rect x="232" y="128" width="388" height="336" rx="8" fill="rgba(21,20,18,0.02)" stroke="rgba(21,20,18,0.10)" stroke-width="0.8"/>
+        <rect x="364" y="132" width="124" height="12" rx="2" fill="#EEEBE3"/>
+        <text x="426" y="141" fill="#5C5850" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SERVER · FREE HOSTING</text>
+
+        <rect x="232" y="480" width="388" height="104" rx="8" fill="rgba(21,20,18,0.02)" stroke="rgba(21,20,18,0.10)" stroke-width="0.8"/>
+        <rect x="364" y="484" width="124" height="12" rx="2" fill="#EEEBE3"/>
+        <text x="426" y="493" fill="#5C5850" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">ADIM STUDIO · PRIVATE</text>
+
+        <!-- Arrows (drawn before boxes) -->
+        <line x1="184" y1="300" x2="263" y2="300" stroke="#2B2BD9" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="210" y="284" width="28" height="10" fill="#EEEBE3"/>
+        <text x="224" y="292" fill="#2B2BD9" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">URL</text>
+
+        <path d="M404,288 H418 Q426,288 426,280 V196 Q426,188 434,188 H447" fill="none" stroke="#4A4740" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <line x1="588" y1="188" x2="663" y2="188" stroke="#1F6F5C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="608" y="172" width="36" height="10" fill="#EEEBE3"/>
+        <text x="626" y="180" fill="#1F6F5C" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FETCH</text>
+
+        <line x1="518" y1="216" x2="518" y2="271" stroke="#4A4740" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="524" y="240" width="48" height="10" fill="#EEEBE3"/>
+        <text x="526" y="248" fill="#4A4740" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">FINDINGS</text>
+
+        <line x1="518" y1="328" x2="518" y2="383" stroke="#4A4740" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="524" y="352" width="44" height="10" fill="#EEEBE3"/>
+        <text x="526" y="360" fill="#4A4740" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">SUMMARY</text>
+
+        <path d="M448,412 H144 Q136,412 136,404 V329" fill="none" stroke="#4A4740" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="216" y="396" width="68" height="10" fill="#EEEBE3"/>
+        <text x="250" y="404" fill="#4A4740" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PDF + SCORE</text>
+
+        <path d="M334,328 V404 a8,8 0 0,0 0,16 V532 Q334,540 342,540 H447" fill="none" stroke="#4A4740" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="340" y="462" width="54" height="10" fill="#EEEBE3"/>
+        <text x="342" y="470" fill="#4A4740" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">IF OPT-IN</text>
+
+        <!-- Audit page (input / UI) -->
+        <rect x="44" y="272" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="44" y="272" width="140" height="56" rx="6" fill="rgba(92,88,80,0.10)" stroke="#5C5850" stroke-width="1"/>
+        <rect x="52" y="278" width="28" height="12" rx="2" fill="none" stroke="rgba(92,88,80,0.45)" stroke-width="0.8"/>
+        <text x="66" y="287" fill="#5C5850" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="114" y="303" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Audit page</text>
+        <text x="114" y="318" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">static HTML form</text>
+
+        <!-- Audit API (focal) -->
+        <rect x="264" y="272" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="264" y="272" width="140" height="56" rx="6" fill="rgba(43,43,217,0.08)" stroke="#2B2BD9" stroke-width="1"/>
+        <rect x="272" y="278" width="28" height="12" rx="2" fill="none" stroke="rgba(43,43,217,0.50)" stroke-width="0.8"/>
+        <text x="286" y="287" fill="#2B2BD9" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="334" y="303" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Audit API</text>
+        <text x="334" y="318" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">rate limit · safe URLs</text>
+
+        <!-- Checks engine -->
+        <rect x="448" y="160" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="448" y="160" width="140" height="56" rx="6" fill="#FFFFFF" stroke="#151412" stroke-width="1"/>
+        <rect x="456" y="166" width="24" height="12" rx="2" fill="none" stroke="rgba(21,20,18,0.40)" stroke-width="0.8"/>
+        <text x="468" y="175" fill="#151412" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PY</text>
+        <text x="518" y="191" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">14 checks</text>
+        <text x="518" y="206" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">reuses mkt/audit.py</text>
+
+        <!-- AI writer -->
+        <rect x="448" y="272" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="448" y="272" width="140" height="56" rx="6" fill="#FFFFFF" stroke="#151412" stroke-width="1"/>
+        <rect x="456" y="278" width="24" height="12" rx="2" fill="none" stroke="rgba(21,20,18,0.40)" stroke-width="0.8"/>
+        <text x="468" y="287" fill="#151412" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="518" y="303" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AI writer</text>
+        <text x="518" y="318" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">plain-English fixes</text>
+
+        <!-- PDF report -->
+        <rect x="448" y="384" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="448" y="384" width="140" height="56" rx="6" fill="#FFFFFF" stroke="#151412" stroke-width="1"/>
+        <rect x="456" y="390" width="28" height="12" rx="2" fill="none" stroke="rgba(21,20,18,0.40)" stroke-width="0.8"/>
+        <text x="470" y="399" fill="#151412" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PDF</text>
+        <text x="518" y="415" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Report builder</text>
+        <text x="518" y="430" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">score out of 100</text>
+
+        <!-- Business website (external) -->
+        <rect x="664" y="160" width="160" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="664" y="160" width="160" height="56" rx="6" fill="rgba(21,20,18,0.03)" stroke="rgba(21,20,18,0.30)" stroke-width="1"/>
+        <rect x="672" y="166" width="28" height="12" rx="2" fill="none" stroke="rgba(21,20,18,0.25)" stroke-width="0.8"/>
+        <text x="686" y="175" fill="#5C5850" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="744" y="191" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Business website</text>
+        <text x="744" y="206" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">1 page · obeys robots.txt</text>
+
+        <!-- ADIM lead CRM (store) -->
+        <rect x="448" y="512" width="140" height="56" rx="6" fill="#EEEBE3"/>
+        <rect x="448" y="512" width="140" height="56" rx="6" fill="rgba(21,20,18,0.05)" stroke="#4A4740" stroke-width="1"/>
+        <rect x="456" y="518" width="28" height="12" rx="2" fill="none" stroke="rgba(74,71,64,0.50)" stroke-width="0.8"/>
+        <text x="470" y="527" fill="#4A4740" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CSV</text>
+        <text x="518" y="543" fill="#151412" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">ADIM lead CRM</text>
+        <text x="518" y="558" fill="#4A4740" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">you approve first</text>
+
+        <!-- Legend strip -->
+        <line x1="24" y1="608" x2="836" y2="608" stroke="rgba(21,20,18,0.12)" stroke-width="0.8"/>
+        <text x="24" y="640" fill="#151412" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.12em">LEGEND</text>
+        <rect x="84" y="631" width="14" height="10" rx="2" fill="rgba(43,43,217,0.08)" stroke="#2B2BD9" stroke-width="1"/>
+        <text x="104" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Core piece</text>
+        <rect x="172" y="631" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#151412" stroke-width="1"/>
+        <text x="192" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Server step</text>
+        <rect x="264" y="631" width="14" height="10" rx="2" fill="rgba(21,20,18,0.05)" stroke="#4A4740" stroke-width="1"/>
+        <text x="284" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Saved data</text>
+        <rect x="352" y="631" width="14" height="10" rx="2" fill="rgba(21,20,18,0.03)" stroke="rgba(21,20,18,0.30)" stroke-width="1"/>
+        <text x="372" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Outside site</text>
+        <line x1="448" y1="636" x2="466" y2="636" stroke="#2B2BD9" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="472" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Visitor request</text>
+        <line x1="560" y1="636" x2="578" y2="636" stroke="#1F6F5C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="584" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Internet fetch</text>
+        <line x1="668" y1="636" x2="686" y2="636" stroke="#4A4740" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="692" y="640" fill="#4A4740" font-size="9" font-family="'Geist', sans-serif">Only with consent</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ Diagram 2: what the visitor experiences ============ -->
+  <section class="figure" aria-labelledby="steps-h">
+    <h2 id="steps-h">2. What the visitor experiences</h2>
+    <p class="figure-note">About 10 seconds from pasting the link to reading the report. Step 03 is the part that already exists; the rest is new.</p>
+    <div class="diagram">
+      <svg class="steps" viewBox="0 0 1000 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="audit-steps-title audit-steps-desc">
+        <title id="audit-steps-title">Website audit tool: visitor steps</title>
+        <desc id="audit-steps-desc">Five steps: enter the website address, safety check, run the 14 checks, read the scored report, and optionally ask ADIM Studio for help.</desc>
+        <rect width="100%" height="100%" fill="#EEEBE3"/>
+
+        <!-- Rail -->
+        <g aria-hidden="true">
+          <rect x="60"  y="140" width="176" height="48" fill="rgba(21,20,18,0.05)" data-role="rail" data-step="enter" data-index="1"/>
+          <rect x="236" y="140" width="176" height="48" fill="rgba(21,20,18,0.09)" data-role="rail" data-step="safety" data-index="2"/>
+          <rect x="412" y="140" width="176" height="48" fill="rgba(43,43,217,0.08)" data-role="rail" data-step="checks" data-index="3" data-focal="true"/>
+          <rect x="588" y="140" width="176" height="48" fill="rgba(21,20,18,0.09)" data-role="rail" data-step="report" data-index="4"/>
+          <rect x="764" y="140" width="176" height="48" fill="rgba(21,20,18,0.05)" data-role="rail" data-step="help" data-index="5"/>
+          <line x1="412" y1="140" x2="588" y2="140" stroke="#2B2BD9" stroke-width="1"/>
+          <line x1="412" y1="188" x2="588" y2="188" stroke="#2B2BD9" stroke-width="1"/>
+        </g>
+
+        <!-- Numbers and guides -->
+        <g font-family="'Geist Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle">
+          <text x="148" y="64" fill="#4A4740" data-role="number" data-step="enter">01</text>
+          <text x="324" y="64" fill="#4A4740" data-role="number" data-step="safety">02</text>
+          <text x="500" y="64" fill="#2B2BD9" data-role="number" data-step="checks">03</text>
+          <text x="676" y="64" fill="#4A4740" data-role="number" data-step="report">04</text>
+          <text x="852" y="64" fill="#4A4740" data-role="number" data-step="help">05</text>
+        </g>
+        <g aria-hidden="true" stroke-width="1">
+          <line x1="148" y1="84" x2="148" y2="120" stroke="rgba(21,20,18,0.25)"/>
+          <line x1="324" y1="84" x2="324" y2="120" stroke="rgba(21,20,18,0.25)"/>
+          <line x1="500" y1="84" x2="500" y2="120" stroke="#2B2BD9"/>
+          <line x1="676" y1="84" x2="676" y2="120" stroke="rgba(21,20,18,0.25)"/>
+          <line x1="852" y1="84" x2="852" y2="120" stroke="rgba(21,20,18,0.25)"/>
+        </g>
+
+        <!-- Medallions -->
+        <g aria-hidden="true" fill="#EEEBE3" stroke-width="1">
+          <circle cx="148" cy="164" r="36" stroke="#151412" data-role="medallion" data-step="enter"/>
+          <circle cx="324" cy="164" r="36" stroke="#151412" data-role="medallion" data-step="safety"/>
+          <circle cx="500" cy="164" r="36" stroke="none"/>
+          <circle cx="500" cy="164" r="36" fill="rgba(43,43,217,0.08)" stroke="#2B2BD9" data-role="medallion" data-step="checks" data-focal="true"/>
+          <circle cx="676" cy="164" r="36" stroke="#151412" data-role="medallion" data-step="report"/>
+          <circle cx="852" cy="164" r="36" stroke="#151412" data-role="medallion" data-step="help"/>
+        </g>
+
+        <!-- Icons -->
+        <g fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g transform="translate(136 152)" stroke="#151412"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></g>
+          <g transform="translate(312 152)" stroke="#151412"><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"/><path d="M4 8h16"/><path d="M20 12h-16"/><path d="M4 16h16"/><path d="M9 4v4"/><path d="M14 8v4"/><path d="M8 12v4"/><path d="M16 12v4"/><path d="M11 16v4"/></g>
+          <g transform="translate(488 152)" stroke="#2B2BD9"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></g>
+          <g transform="translate(664 152)" stroke="#151412"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/></g>
+          <g transform="translate(840 152)" stroke="#151412"><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0 -3 -3.85"/></g>
+        </g>
+
+        <!-- Titles -->
+        <g font-family="'Geist', sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+          <text x="148" y="252" fill="#151412">Enter the address</text>
+          <text x="324" y="252" fill="#151412">Safety check</text>
+          <text x="500" y="252" fill="#2B2BD9">Run 14 checks</text>
+          <text x="676" y="252" fill="#151412">Read the report</text>
+          <text x="852" y="252" fill="#151412">Ask for help</text>
+        </g>
+
+        <!-- Descriptions -->
+        <g font-family="'Geist Mono', monospace" font-size="9" fill="#4A4740" text-anchor="middle">
+          <text x="148" y="280">Paste a website link</text>
+          <text x="148" y="298">and press Audit</text>
+          <text x="324" y="280">Blocks unsafe links,</text>
+          <text x="324" y="298">limits repeat requests</text>
+          <text x="500" y="280">Speed, mobile, SEO</text>
+          <text x="500" y="298">and HTTPS in ~10 s</text>
+          <text x="676" y="280">Score, top fixes,</text>
+          <text x="676" y="298">download as PDF</text>
+          <text x="852" y="280">Optional: leave a</text>
+          <text x="852" y="298">WhatsApp for ADIM</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ Details ============ -->
+  <section class="figure" aria-labelledby="details-h">
+    <h2 id="details-h">3. The details</h2>
+    <ul class="cards">
+      <li class="card">
+        <h3>The 14 checks (already built)</h3>
+        <ul>
+          <li><span><b>Speed:</b> load time, slow response, page size, too many scripts</span></li>
+          <li><span><b>Mobile:</b> viewport tag, mobile layout</span></li>
+          <li><span><b>Google (SEO):</b> title, title length, description, canonical, sitemap, structured data</span></li>
+          <li><span><b>Sharing:</b> preview card for WhatsApp and Facebook</span></li>
+          <li><span><b>Trust:</b> HTTPS padlock</span></li>
+        </ul>
+      </li>
+      <li class="card">
+        <h3>Safety rules</h3>
+        <ul>
+          <li><span>Refuse private and local addresses, so nobody can use the tool to reach your own server</span></li>
+          <li><span>Limit each visitor to a few audits a minute</span></li>
+          <li><span>Fetch only the one page asked for, and obey robots.txt</span></li>
+          <li><span>AI only rewrites real findings; it never invents problems</span></li>
+          <li><span>Save nothing unless the visitor opts in (PDPA)</span></li>
+        </ul>
+      </li>
+      <li class="card">
+        <h3>Free tech stack</h3>
+        <ul>
+          <li><span><b>Page:</b> HTML, CSS and JS on GitHub Pages or Netlify</span></li>
+          <li><span><b>API:</b> Python on a free host</span></li>
+          <li><span><b>AI:</b> a free-tier model, with plain template text as backup when the limit is hit</span></li>
+          <li><span><b>PDF:</b> printable report page saved as PDF</span></li>
+        </ul>
+      </li>
+      <li class="card">
+        <h3>Still to decide</h3>
+        <ul>
+          <li><span>Which free host runs the API</span></li>
+          <li><span>Which free AI model writes the summary</span></li>
+          <li><span>Tool name and web address</span></li>
+          <li><span>Email the report, or download only?</span></li>
+        </ul>
+      </li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>Free Website Audit Tool · plan before build</span>
+    <span>ADIM Studio · 2026-12-21</span>
+  </footer>
+
+</main>
+</body>
+</html>

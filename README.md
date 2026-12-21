@@ -1,0 +1,61 @@
+# Site Doctor
+
+A free website check-up by ADIM Studio. A business owner pastes their website address and gets:
+
+- a health score out of 100 on a red / yellow / green warning sign
+- five vital signs (Speed, Phones, Google, Contact, Safety)
+- a plain-English to-do list with effort tags, optionally rewritten by Google Gemini
+- Save as PDF, an optional emailed copy, and an opt-in "Ask for help" WhatsApp request to ADIM Studio
+
+Python standard library only: no packages to install.
+
+## Run it locally
+
+```powershell
+cd D:\Internship\FreeTime\website-audit-tool
+py -3 server.py
+```
+
+Open http://127.0.0.1:8080. Copy `.env.example` to `.env` to turn on AI text, email or the leads sheet.
+
+## Tests
+
+```powershell
+py -3 -m unittest discover -s tests
+```
+
+Covers the URL safety guard (private addresses, redirects), the checks against local test pages, scoring, advice, the AI fallback, input cleaning and every API endpoint (rate limits, origin check, size limits, static file paths).
+
+## How it works
+
+| Part | File |
+|---|---|
+| Web server, rate limits, security headers | `server.py` |
+| 17 homepage checks + private-address guard | `sitedoctor/checks.py` (ported from `D:\WebDevBusiness\mkt\audit.py`) |
+| Vital signs, verdict, to-do text, Gemini rewrite | `sitedoctor/advice.py` |
+| Email (Brevo) and leads (Google Sheet) | `sitedoctor/notify.py`, `apps-script/site-doctor-leads.gs` |
+| Page | `static/index.html`, `static/app.css`, `static/app.js` |
+| Plan diagram and screenshots | `docs/` |
+
+Score: start at 100 and subtract per problem (big problems 8–15 points, small ones 2–5). 80+ is green, 50–79 yellow, under 50 red.
+
+## Deploy to Render (free)
+
+1. Push this folder to a GitHub repository (`.env` and `data/` are git-ignored).
+2. On render.com: New > Blueprint > pick the repo. `render.yaml` sets everything up.
+3. In the service's Environment tab, fill in the keys you want:
+   - `GEMINI_API_KEY`: free key from https://aistudio.google.com/apikey
+   - `BREVO_API_KEY` and `MAIL_FROM`: free Brevo account with a verified sender address
+   - `LEADS_WEBHOOK_URL` and `LEADS_TOKEN`: follow the steps at the top of `apps-script/site-doctor-leads.gs`
+4. Open the `.onrender.com` address and run a check.
+
+Anything left empty switches off cleanly: no AI key means template text, no email key hides the email box, and no leads webhook means leads are written to `data/leads.jsonl`. Render's free disk is wiped on every restart, so set the webhook before going live.
+
+## Known limits
+
+- **Sleeping server:** the free Render plan sleeps after about 15 idle minutes, so the next check takes up to a minute. The page tells the visitor while it waits.
+- **JavaScript-built sites** (React and similar) are checked from their raw HTML. Headings and contact links built in the browser can look missing. The report says so when it spots such a page.
+- **Rate limits** live in memory: 4 checks a minute and 30 a day per visitor. A restart resets them. `TRUSTED_PROXY_HOPS=1` assumes Render adds the visitor's IP as the last `X-Forwarded-For` entry. After the first deploy, confirm two different networks don't share one limit.
+- **Private-address guard:** it checks every address and redirect before fetching. A DNS answer that changes between that check and the connection (DNS rebinding) isn't caught. This is acceptable on Render, where nothing private sits next to the app.
+- **Save as PDF** uses the browser's print dialog ("Save as PDF" as the printer). There's no server-side PDF.
+- **Gemini model name:** `gemini-2.5-flash` may be renamed over time. If AI text stops appearing, set `GEMINI_MODEL` to a current free model. Until then, the template text keeps working.
