@@ -14,7 +14,7 @@ services:
       - key: CLIENT_IP_HEADER
         value: True-Client-IP
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-flash-latest
       - key: GEMINI_API_KEY
         sync: false
       - key: BREVO_API_KEY

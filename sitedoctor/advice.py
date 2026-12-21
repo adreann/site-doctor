@@ -5,6 +5,8 @@ friendlier words, but it only sees findings we really measured and can't add or 
 """
 import json
 import os
+import re
+import urllib.error
 import urllib.request
 
 VITALS = [("speed", "Speed"), ("phones", "Phones"), ("google", "Google"), ("contact", "Contact"), ("safety", "Safety")]
@@ -123,7 +125,31 @@ def build(result: dict) -> dict:
 
 # ── Gemini (optional) ────────────────────────────────────────────────────────
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_picked = {"model": ""}  # set once if GEMINI_MODEL turns out not to exist for this key
+
+
+def _gemini(path: str, key: str, body: dict | None = None) -> dict:
+    req = urllib.request.Request(f"{GEMINI_BASE}/{path}", data=json.dumps(body).encode() if body else None,
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read())
+
+
+def pick_model(key: str) -> str:
+    """Ask Google which models this key may use; prefer the newest full Flash text model."""
+    models = _gemini("models?pageSize=1000", key).get("models", [])
+    names = [m["name"].removeprefix("models/") for m in models
+             if "generateContent" in m.get("supportedGenerationMethods", [])]
+    text = [n for n in names if "flash" in n and not re.search(r"image|tts|audio|live|exp|preview|thinking", n)]
+    if not text:
+        return ""
+
+    def version(n):
+        v = re.search(r"(\d+(?:\.\d+)?)", n)
+        return float(v.group(1)) if v else 0.0
+    # "-latest" aliases first, then full Flash before Flash-Lite, then the highest version number
+    return sorted(text, key=lambda n: (not n.endswith("-latest"), "lite" in n, -version(n)))[0]
 
 
 def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
@@ -140,16 +166,24 @@ def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
         f"Items: {json.dumps([{k: t[k] for k in ('id', 'title', 'text')} for t in todo], ensure_ascii=False)}\n"
         'Reply as JSON: {"items": [{"id": "...", "title": "...", "text": "..."}]}'
     )
-    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
-                       "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4}}).encode()
-    req = urllib.request.Request(GEMINI_URL.format(model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")),
-                                 data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    body = {"contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4}}
+    model = _picked["model"] or os.environ.get("GEMINI_MODEL") or "gemini-flash-latest"
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            answer = json.loads(resp.read())
+        try:
+            answer = _gemini(f"models/{model}:generateContent", key, body)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            exc.close()
+            _picked["model"] = pick_model(key)  # model retired or renamed: use one this key can reach
+            print(f"AI model {model!r} not found; switched to {_picked['model']!r}")
+            if not _picked["model"]:
+                return False
+            answer = _gemini(f"models/{_picked['model']}:generateContent", key, body)
         items = json.loads(answer["candidates"][0]["content"]["parts"][0]["text"])["items"]
-    except Exception as exc:  # quota, timeout, wrong model name or odd output: the template text stays
-        detail = exc.read().decode("utf-8", "replace")[:300] if hasattr(exc, "read") else ""
+    except Exception as exc:  # quota, timeout or odd output: the template text stays
+        detail = " ".join(exc.read().decode("utf-8", "replace").split())[:400] if hasattr(exc, "read") else ""
         print(f"AI rewrite skipped: {type(exc).__name__} {getattr(exc, 'code', '')} {detail}".strip())
         return False
     by_id = {t["id"]: t for t in todo}

@@ -138,6 +138,27 @@ class Advice(unittest.TestCase):
         self.assertTrue(rep["ai"])
         self.assertEqual([t["title"] for t in rep["todo"]], ["Describe your shop for Google"])
 
+    def test_ai_picks_available_model_after_404(self):
+        advice._picked["model"] = ""
+        self.addCleanup(advice._picked.update, model="")
+        result = {"score": 80, "findings": [self.finding("meta_desc", "fail", "med")]}
+
+        def reply(data):
+            fake = mock.MagicMock()
+            fake.__enter__.return_value.read.return_value = json.dumps(data).encode()
+            return fake
+        models = {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]} for n in
+                             ("gemini-3.5-flash-lite", "gemini-3.9-flash-preview", "gemini-3.6-flash", "gemini-3.6-flash-image")]}
+        answer = {"candidates": [{"content": {"parts": [{"text": json.dumps(
+            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Short."}]})}]}}]}
+        gone = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(b"{}"))
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "gemini-old"}), \
+                mock.patch("urllib.request.urlopen", side_effect=[gone, reply(models), reply(answer)]) as urlopen:
+            rep = advice.build(result)
+        self.assertTrue(rep["ai"])
+        self.assertEqual(advice._picked["model"], "gemini-3.6-flash")
+        self.assertIn("gemini-3.6-flash:generateContent", urlopen.call_args.args[0].full_url)
+
     def test_ai_failure_keeps_templates(self):
         result = {"score": 80, "findings": [self.finding("meta_desc", "fail", "med")]}
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test"}), \
