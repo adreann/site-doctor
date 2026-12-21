@@ -136,8 +136,8 @@ def _gemini(path: str, key: str, body: dict | None = None) -> dict:
         return json.loads(resp.read())
 
 
-def pick_model(key: str) -> str:
-    """Ask Google which models this key may use; prefer the newest full Flash text model."""
+def pick_model(key: str, lite: bool = False) -> str:
+    """Ask Google which models this key may use; prefer the newest full Flash text model (or Flash-Lite)."""
     models = _gemini("models?pageSize=1000", key).get("models", [])
     names = [m["name"].removeprefix("models/") for m in models
              if "generateContent" in m.get("supportedGenerationMethods", [])]
@@ -149,7 +149,7 @@ def pick_model(key: str) -> str:
         v = re.search(r"(\d+(?:\.\d+)?)", n)
         return float(v.group(1)) if v else 0.0
     # "-latest" aliases first, then full Flash before Flash-Lite, then the highest version number
-    return sorted(text, key=lambda n: (not n.endswith("-latest"), "lite" in n, -version(n)))[0]
+    return sorted(text, key=lambda n: (not n.endswith("-latest"), ("lite" in n) != lite, -version(n)))[0]
 
 
 def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
@@ -173,14 +173,20 @@ def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
         try:
             answer = _gemini(f"models/{model}:generateContent", key, body)
         except urllib.error.HTTPError as exc:
-            if exc.code != 404:
+            if exc.code == 404:  # model retired or renamed: switch for good to one this key can reach
+                exc.close()
+                _picked["model"] = pick_model(key)
+                print(f"AI model {model!r} not found; switched to {_picked['model']!r}")
+                retry = _picked["model"]
+            elif exc.code in (429, 503):  # busy right now: try the lighter model once, keep the main one
+                exc.close()
+                retry = pick_model(key, lite=True)
+                print(f"AI model {model!r} busy ({exc.code}); trying {retry!r} once")
+            else:
                 raise
-            exc.close()
-            _picked["model"] = pick_model(key)  # model retired or renamed: use one this key can reach
-            print(f"AI model {model!r} not found; switched to {_picked['model']!r}")
-            if not _picked["model"]:
+            if not retry or retry == model:
                 return False
-            answer = _gemini(f"models/{_picked['model']}:generateContent", key, body)
+            answer = _gemini(f"models/{retry}:generateContent", key, body)
         items = json.loads(answer["candidates"][0]["content"]["parts"][0]["text"])["items"]
     except Exception as exc:  # quota, timeout or odd output: the template text stays
         detail = " ".join(exc.read().decode("utf-8", "replace").split())[:400] if hasattr(exc, "read") else ""

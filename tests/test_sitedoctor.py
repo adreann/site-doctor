@@ -159,6 +159,26 @@ class Advice(unittest.TestCase):
         self.assertEqual(advice._picked["model"], "gemini-3.6-flash")
         self.assertIn("gemini-3.6-flash:generateContent", urlopen.call_args.args[0].full_url)
 
+    def test_ai_busy_tries_lite_once(self):
+        advice._picked["model"] = ""
+        result = {"score": 80, "findings": [self.finding("meta_desc", "fail", "med")]}
+
+        def reply(data):
+            fake = mock.MagicMock()
+            fake.__enter__.return_value.read.return_value = json.dumps(data).encode()
+            return fake
+        models = {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]}
+                             for n in ("gemini-3.6-flash", "gemini-3.5-flash-lite")]}
+        answer = {"candidates": [{"content": {"parts": [{"text": json.dumps(
+            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Short."}]})}]}}]}
+        busy = urllib.error.HTTPError("u", 503, "Unavailable", {}, io.BytesIO(b"{}"))
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "gemini-3.6-flash"}), \
+                mock.patch("urllib.request.urlopen", side_effect=[busy, reply(models), reply(answer)]) as urlopen:
+            rep = advice.build(result)
+        self.assertTrue(rep["ai"])
+        self.assertIn("gemini-3.5-flash-lite:generateContent", urlopen.call_args.args[0].full_url)
+        self.assertEqual(advice._picked["model"], "")  # busy is temporary: the main model stays
+
     def test_ai_failure_keeps_templates(self):
         result = {"score": 80, "findings": [self.finding("meta_desc", "fail", "med")]}
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test"}), \
