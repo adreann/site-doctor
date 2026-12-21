@@ -127,7 +127,7 @@ class Advice(unittest.TestCase):
     def test_ai_cannot_add_or_overflow(self):
         result = {"score": 80, "site_title": "Shop", "findings": [self.finding("meta_desc", "fail", "med")]}
         answer = {"candidates": [{"content": {"parts": [{"text": json.dumps({"items": [
-            {"id": "meta_desc", "title": "Describe your shop for Google", "text": "Short and friendly."},
+            {"id": "meta_desc", "title": "Describe your shop for Google", "text": "Add 1–2 short sentences about your shop."},
             {"id": "made_up", "title": "Buy our plan", "text": "x"},
         ]})}]}}]}
         fake = mock.MagicMock()
@@ -150,7 +150,7 @@ class Advice(unittest.TestCase):
         models = {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]} for n in
                              ("gemini-3.5-flash-lite", "gemini-3.9-flash-preview", "gemini-3.6-flash", "gemini-3.6-flash-image")]}
         answer = {"candidates": [{"content": {"parts": [{"text": json.dumps(
-            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Short."}]})}]}}]}
+            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Add 1–2 short sentences about your shop."}]})}]}}]}
         gone = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(b"{}"))
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "gemini-old"}), \
                 mock.patch("urllib.request.urlopen", side_effect=[gone, reply(models), reply(answer)]) as urlopen:
@@ -170,7 +170,7 @@ class Advice(unittest.TestCase):
         models = {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]}
                              for n in ("gemini-3.6-flash", "gemini-3.5-flash-lite")]}
         answer = {"candidates": [{"content": {"parts": [{"text": json.dumps(
-            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Short."}]})}]}}]}
+            {"items": [{"id": "meta_desc", "title": "Describe your shop", "text": "Add 1–2 short sentences about your shop."}]})}]}}]}
         busy = urllib.error.HTTPError("u", 503, "Unavailable", {}, io.BytesIO(b"{}"))
         with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "gemini-3.6-flash"}), \
                 mock.patch("urllib.request.urlopen", side_effect=[busy, reply(models), reply(answer)]) as urlopen:
@@ -178,6 +178,25 @@ class Advice(unittest.TestCase):
         self.assertTrue(rep["ai"])
         self.assertIn("gemini-3.5-flash-lite:generateContent", urlopen.call_args.args[0].full_url)
         self.assertEqual(advice._picked["model"], "")  # busy is temporary: the main model stays
+
+    def test_ai_rewrite_checks(self):
+        original = {"text": "It took 3.8 seconds to load in our test."}
+        self.assertTrue(advice.acceptable(original, "Speed up your cafe page", "Your page took 3.8 seconds to open."))
+        self.assertFalse(advice.acceptable(original, "Reach your ADIM Studio studio", "It took 3.8 seconds."))  # doubled word
+        self.assertFalse(advice.acceptable(original, "Speed up", "Your page is slow."))  # lost the number
+        self.assertFalse(advice.acceptable(original, "", "It took 3.8 seconds."))
+        self.assertFalse(advice.acceptable(original, None, "It took 3.8 seconds."))
+
+    def test_ai_prompt_has_site_and_schema(self):
+        result = {"score": 80, "final_url": "https://www.kopiteduh.com.my/", "site_title": "Kopi Teduh",
+                  "findings": [self.finding("meta_desc", "fail", "med")]}
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "m"}), \
+                mock.patch("urllib.request.urlopen", side_effect=OSError("offline")) as urlopen:
+            advice.build(result)
+        sent = json.loads(urlopen.call_args.args[0].data)
+        self.assertIn("www.kopiteduh.com.my", sent["contents"][0]["parts"][0]["text"])
+        self.assertIn("Rewrite EVERY item", sent["contents"][0]["parts"][0]["text"])
+        self.assertIn("responseSchema", sent["generationConfig"])
 
     def test_ai_failure_keeps_templates(self):
         result = {"score": 80, "findings": [self.finding("meta_desc", "fail", "med")]}

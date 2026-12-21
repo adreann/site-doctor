@@ -8,6 +8,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 VITALS = [("speed", "Speed"), ("phones", "Phones"), ("google", "Google"), ("contact", "Contact"), ("safety", "Safety")]
 PASS_NOTE = {"speed": "Loads quickly", "phones": "Fits phone screens", "google": "Google can read it",
@@ -40,7 +41,7 @@ ADVICE = {
                   "Google shows a random line under your name. Add 1–2 sentences about what you do and where you are.",
                   "10 min · DIY"),
     "h1": ("google", "No main heading", "Add a main heading",
-           'The homepage has no main heading. A clear one like "Fresh bakery in Subang Jaya" helps visitors and Google.',
+           "The homepage has no main heading. A clear one that says what you do and where you are helps visitors and Google.",
            "10 min · DIY"),
     "schema": ("google", "No business details", "Add your business details for Google",
                "Google can't read your address, hours and phone in a structured way. Adding them helps you appear in local results.",
@@ -152,22 +153,45 @@ def pick_model(key: str, lite: bool = False) -> str:
     return sorted(text, key=lambda n: (not n.endswith("-latest"), ("lite" in n) != lite, -version(n)))[0]
 
 
+DOUBLED = re.compile(r"\b(\w+)\s+\1\b", re.I)
+
+
+def acceptable(original: dict, title, text) -> bool:
+    """Keep an AI rewrite only if it's sane: right length, no doubled words, and every number kept."""
+    if not (isinstance(title, str) and isinstance(text, str) and 0 < len(title.strip()) <= 80 and 0 < len(text.strip()) <= 300):
+        return False
+    if DOUBLED.search(title) or DOUBLED.search(text):
+        return False
+    numbers = set(re.findall(r"\d+(?:\.\d+)?", original["text"]))
+    return numbers <= set(re.findall(r"\d+(?:\.\d+)?", text))
+
+
 def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
     """Rewrite to-do titles and texts in place. Returns True only if Gemini's answer was used."""
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key or not todo:
         return False
+    site = urlparse(result.get("final_url") or result.get("url") or "").hostname or ""
     prompt = (
-        "You help small-business owners in Malaysia understand a website check. Rewrite each item below in "
-        "warm, plain English for a non-technical shop owner. Keep every fact and number; do not add new problems, "
-        "prices, links or promises. Mention the kind of business only if the page title makes it obvious. "
-        "Title: at most 7 words. Text: one or two short sentences, at most 220 characters.\n"
+        "You rewrite the to-do list of a website check for the owner of a small business in Malaysia.\n"
+        "Rules:\n"
+        "1. Rewrite EVERY item in your own words. Never copy the original title or text unchanged.\n"
+        "2. Speak to the owner as \"you\", in warm, plain English with no jargon.\n"
+        "3. Use the website address and page title to guess what the business does, and make each item fit it "
+        "(e.g. a cafe gets cafe examples). If you can't tell, stay general and don't invent a kind of business.\n"
+        "4. Keep every fact and number exactly. Don't add problems, prices, links, promises or brand names.\n"
+        "5. Don't repeat a word twice in a row, and don't repeat the business name.\n"
+        "6. Title: at most 7 words. Text: one or two short sentences, at most 220 characters.\n"
+        f"Website: {json.dumps(site)}\n"
         f"Page title: {json.dumps(result.get('site_title', ''))}\n"
-        f"Items: {json.dumps([{k: t[k] for k in ('id', 'title', 'text')} for t in todo], ensure_ascii=False)}\n"
-        'Reply as JSON: {"items": [{"id": "...", "title": "...", "text": "..."}]}'
+        f"Items: {json.dumps([{k: t[k] for k in ('id', 'title', 'text')} for t in todo], ensure_ascii=False)}"
     )
+    item = {"type": "OBJECT", "properties": {k: {"type": "STRING"} for k in ("id", "title", "text")},
+            "required": ["id", "title", "text"]}
     body = {"contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4}}
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6,
+                                 "responseSchema": {"type": "OBJECT", "required": ["items"],
+                                                    "properties": {"items": {"type": "ARRAY", "items": item}}}}}
     model = _picked["model"] or os.environ.get("GEMINI_MODEL") or "gemini-flash-latest"
     try:
         try:
@@ -196,8 +220,7 @@ def rewrite_with_ai(result: dict, todo: list[dict]) -> bool:
     used = False
     for item in items if isinstance(items, list) else []:
         t = by_id.get(item.get("id")) if isinstance(item, dict) else None
-        title, text = (item.get("title"), item.get("text")) if t else (None, None)
-        if isinstance(title, str) and isinstance(text, str) and 0 < len(title) <= 80 and 0 < len(text) <= 300:
-            t["title"], t["text"] = title.strip(), text.strip()
+        if t and acceptable(t, item.get("title"), item.get("text")):
+            t["title"], t["text"] = item["title"].strip(), item["text"].strip()
             used = True
     return used
