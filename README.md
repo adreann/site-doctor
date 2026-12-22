@@ -73,7 +73,20 @@ flowchart LR
 py -3 server.py
 ```
 
-Open http://127.0.0.1:8080. Copy `.env.example` to `.env` to turn on AI text, email, the leads sheet or the stats page.
+Open http://127.0.0.1:8080. Every check works without any settings.
+
+To turn on the optional features, create a file called `.env` next to `server.py`, with one `NAME=value` per line. It's git-ignored, so it never leaves your PC. On Render, set the same names in the service's **Environment** tab instead.
+
+| Setting | What it turns on |
+|---|---|
+| `GEMINI_API_KEY` | AI-written to-do list (free key from https://aistudio.google.com/apikey) |
+| `GEMINI_MODEL` | Which Gemini model to use, e.g. `gemini-3.5-flash-lite` |
+| `STATS_PASSWORD` | The private `/stats` page (leave empty to switch it off) |
+| `LEADS_WEBHOOK_URL`, `LEADS_TOKEN` | Saving help requests and usage totals to Google Sheets (see `apps-script/site-doctor-leads.gs`) |
+| `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | The "Email it to me" option |
+| `TRUSTED_PROXY_HOPS`, `CLIENT_IP_HEADER` | Reading the real visitor IP behind a proxy (set by `render.yaml`; leave empty locally) |
+
+Never put real keys or passwords anywhere else in the repository.
 
 ### Tests
 
